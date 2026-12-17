@@ -1,0 +1,126 @@
+#imports that are required for the lcd to work they use another users code and requires 2 sets that are saved to the pico
+import utime
+from machine import I2C, ADC, Pin
+from pico_i2c_lcd import I2cLcd
+
+
+
+#setting up data and connections as well as setting up adress 
+SDA = 14
+SCL = 15
+I2C_BUS = 1
+LCD_ADDRESS = 0x27
+#frequency and pins
+lcd_i2c = I2C(
+    I2C_BUS,
+    sda=Pin(SDA),
+    scl=Pin(SCL),
+    freq=100000
+)
+
+lcd = I2cLcd(
+    lcd_i2c,
+    LCD_ADDRESS,
+    2,
+    16
+)
+
+
+
+#configuring where the pins for moisture sensors are
+soil = ADC(Pin(26))
+
+#creating values this takes time to find values and values need time to load
+DRY_VALUE = 700
+WET_VALUE = 1200
+
+
+
+#decides how many readings to take and uses the values discards certain data if to errornous 
+READINGS_COUNT = 30
+DISCARD_COUNT = 5
+#how long between readings
+READING_DELAY = 300
+
+#testing scan delay
+SCAN_DELAY = 3
+
+
+
+#setting up lcd to ensure it is cleared and prepared to be used
+lcd.clear()
+
+lcd.move_to(0, 0)
+lcd.putstr("Soil Monitor")
+
+lcd.move_to(0, 1)
+lcd.putstr("Stabilising...")
+
+print("Soil Moisture Monitor")
+print("Sensor stabilising...")
+#small wait to prepare the moisture sensor it does not work correctly before this for some unknown reason
+utime.sleep(30)
+
+
+
+#forever loop
+while True:
+#creates list to store collected values to decide on data and much more
+    readings = []
+
+#collects the readings
+    for i in range(READINGS_COUNT):
+#reading and adding to list
+        reading = soil.read_u16()
+        readings.append(reading)
+#sleeping after each to give time for variation
+        utime.sleep_ms(READING_DELAY)
+
+
+
+#sorting the list in order
+    readings.sort()
+#removing error data
+    # Remove highest and lowest readings
+    stable_readings = readings[
+        DISCARD_COUNT:-DISCARD_COUNT
+    ]
+
+    # Calculate average
+    average = sum(stable_readings) / len(stable_readings)
+#calculating average 
+
+
+
+    moisture = (
+        (average - DRY_VALUE)
+        / (WET_VALUE - DRY_VALUE)
+    ) * 100
+
+    # getting percentage
+    moisture = max(0, min(100, moisture))
+
+
+#clearing previous data of the display and adding new
+
+    lcd.clear()
+
+    lcd.move_to(0, 0)
+    lcd.putstr("Soil Moisture:")
+
+    lcd.move_to(0, 1)
+    lcd.putstr("{:.1f}%".format(moisture))
+
+
+#displays list values in terminal to allow user to read and debug if needed
+
+    print("--------------------")
+    print("Minimum:", readings[0])
+    print("Maximum:", readings[-1])
+    print("Average:", round(average, 2))
+    print("Moisture:", round(moisture, 1), "%")
+
+#waiting for next scan
+
+    utime.sleep(SCAN_DELAY)
+
